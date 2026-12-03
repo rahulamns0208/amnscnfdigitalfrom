@@ -147,7 +147,12 @@ const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",
 /* ---------- AUTH ---------- */
 function show(b){["loginBlock","signupBlock","otpBlock"].forEach(x=>$(x).style.display=x===b?"block":"none");$("authError").style.display="none"}
 function err(m,good){const e=$("authError");e.innerText=m;e.style.color=good?"#28a745":"";e.style.display="block"}
-async function otpApi(p){const r=await fetch(OTP_URL,{method:"POST",body:new URLSearchParams(p)});return r.json()}
+async function otpApi(p){
+  const r=await fetch(OTP_URL,{method:"POST",body:new URLSearchParams(p)});
+  const t=await r.text();
+  try{return JSON.parse(t)}
+  catch(e){console.error("OTP server replied (HTTP "+r.status+"):",t.slice(0,300));throw new Error("OTP script returned an error page (HTTP "+r.status+")")}
+}
 async function sendOtp(){
   if($("otpBlock").style.display!=="block"){
     const id=$("sid").value.trim(),em=$("sem").value.trim().toLowerCase(),pw=$("spw").value;
@@ -161,7 +166,7 @@ async function sendOtp(){
     const r=await otpApi({action:"sendOtp",employeeId:pend.id,email:pend.em});
     if(r.status==="sent"){$("otpEmail").innerText=pend.em;show("otpBlock");err("OTP sent.",true)}
     else err(r.message||"Could not send OTP.");
-  }catch(e){console.error(e);err("Network error while sending OTP.")}
+  }catch(e){console.error(e);err("Could not send OTP: "+(e.message||"network error")+" (press F12 > Console for details)")}
   b.disabled=false;b.innerText="Send OTP to Email";
 }
 async function verifyOtp(){
