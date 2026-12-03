@@ -4,6 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AM/NS India - Confined Space & Gas Hazard Portal</title>
+
+    <!-- ===================== FIREBASE SDK ===================== -->
+    <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+    <!-- =========================================================== -->
+
     <style>
         :root {
             --primary-color: #c8102e;
@@ -40,6 +46,7 @@
         .auth-card h3 { margin-top: 0; color: var(--primary-color); }
         .auth-card input { margin-bottom: 12px; text-align: center; font-size: 16px; width: 100%; padding: 10px; }
         .auth-error { color: #d9534f; font-size: 12px; display: none; font-weight: bold; }
+        .auth-hint { color: #666; font-size: 11px; margin-top: -6px; margin-bottom: 10px; }
 
         .container {
             max-width: 850px; margin: 0 auto; background: var(--card-bg);
@@ -47,8 +54,14 @@
             box-shadow: 0 2px 10px rgba(0,0,0,0.08);
         }
 
-        .header { text-align: center; border-bottom: 2px solid var(--primary-color); padding-bottom: 10px; margin-bottom: 16px; }
+        .header { text-align: center; border-bottom: 2px solid var(--primary-color); padding-bottom: 10px; margin-bottom: 16px; position: relative; }
         .header h1 { color: var(--primary-color); margin: 0; font-size: 18px; }
+
+        #logoutBtn {
+            position: absolute; top: 0; right: 0; background: #6c757d; color: #fff;
+            border: none; padding: 6px 10px; border-radius: 4px; font-size: 11px; cursor: pointer;
+        }
+        #loggedInUserBadge { font-size: 11px; color: #555; margin-top: 4px; }
 
         .form-group { margin-bottom: 14px; }
         label { display: block; font-weight: 600; margin-bottom: 5px; font-size: 13px; }
@@ -123,12 +136,14 @@
 <div id="authOverlay">
     <div class="auth-card">
         <h3>AM/NS INDIA</h3>
-        <p>Portal Master Security Access</p>
-        <form onsubmit="event.preventDefault(); verifyPassword();">
-            <input type="password" id="accessPassword" placeholder="Enter Portal Password" required autofocus>
-            <button type="submit" class="btn-submit">Unlock Portal</button>
+        <p>Portal Secure Login</p>
+        <form onsubmit="event.preventDefault(); verifyLogin();">
+            <input type="text" id="loginEmployeeId" placeholder="Employee ID" required autofocus autocomplete="username">
+            <input type="password" id="loginPassword" placeholder="Password" required autocomplete="current-password">
+            <button type="submit" class="btn-submit" id="loginBtn">Login</button>
         </form>
-        <div id="authError" class="auth-error">Incorrect Password! Access Denied.</div>
+        <div class="auth-hint">Contact your administrator if you don't have login credentials.</div>
+        <div id="authError" class="auth-error">Login Failed! Please check your Employee ID and Password.</div>
     </div>
 </div>
 
@@ -159,8 +174,10 @@
 
 <div class="container" id="mainContent">
     <div class="header">
+        <button id="logoutBtn" onclick="logoutUser()">Logout</button>
         <h1>AM/NS INDIA</h1>
         <h2>Confined Space & Gas Hazard Area Entry Portal</h2>
+        <div id="loggedInUserBadge"></div>
     </div>
 
     <!-- TAPPABLE LINK BANNER -->
@@ -328,25 +345,87 @@
 </div>
 
 <script>
-    const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzmoGhU9kQUYlf8nZCnlJAl_PC-gp8lARpkXjBhdSyA4dra3yiZO6K2TfNOHLGIXTWC/exec";
+    /* =====================================================================
+       FIREBASE CONFIG
+       Replace the values below with the config object Firebase gives you:
+       Firebase Console -> Project Settings -> Your apps -> Web app (</>)
+       ===================================================================== */
+    const firebaseConfig = {
+        apiKey: "AIzaSyBqx4WzVWsmYAqWN5N7diqxOV1lJ1I0__w",
+        authDomain: "amns-confined-space.firebaseapp.com",
+        projectId: "amns-confined-space",
+        storageBucket: "amns-confined-space.firebasestorage.app",
+        messagingSenderId: "392173617015",
+        appId: "1:392173617015:web:ad8b7e61b5aa2489856b72"
+    };
 
-    const SECRET_PASS = "AMNSCNF0208";
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+
+    /* Employee ID -> internal email mapping.
+       Firebase Auth needs an email format, so each Employee ID becomes
+       "<employeeId>@amns.internal" behind the scenes. Users never see this -
+       they just type their Employee ID. */
+    function employeeIdToEmail(employeeId) {
+        return employeeId.trim().toLowerCase().replace(/\s+/g, "") + "@amns.internal";
+    }
+
+    function verifyLogin() {
+        const employeeId = document.getElementById("loginEmployeeId").value.trim();
+        const password = document.getElementById("loginPassword").value;
+        const loginBtn = document.getElementById("loginBtn");
+        const errorBox = document.getElementById("authError");
+
+        errorBox.style.display = "none";
+        loginBtn.disabled = true;
+        loginBtn.innerText = "Logging in...";
+
+        const email = employeeIdToEmail(employeeId);
+
+        auth.signInWithEmailAndPassword(email, password)
+            .then((userCredential) => {
+                // onAuthStateChanged below handles showing the portal
+            })
+            .catch((error) => {
+                errorBox.innerText = "Login Failed! Please check your Employee ID and Password.";
+                errorBox.style.display = "block";
+                loginBtn.disabled = false;
+                loginBtn.innerText = "Login";
+            });
+    }
+
+    function logoutUser() {
+        auth.signOut();
+    }
+
+    // Fires on load, on login, and on logout - single source of truth for auth state.
+    auth.onAuthStateChanged((user) => {
+        const loginBtn = document.getElementById("loginBtn");
+        loginBtn.disabled = false;
+        loginBtn.innerText = "Login";
+
+        if (user) {
+            document.getElementById("authOverlay").style.display = "none";
+            document.getElementById("mainContent").style.display = "block";
+            const employeeId = user.email.split("@")[0];
+            document.getElementById("loggedInUserBadge").innerText = "Logged in as: " + employeeId.toUpperCase();
+            resetToLookup();
+            fetchActivePermitsFromGoogle();
+            if (!window._pollStarted) {
+                window._pollStarted = true;
+                setInterval(fetchActivePermitsFromGoogle, 15000);
+            }
+        } else {
+            document.getElementById("authOverlay").style.display = "flex";
+            document.getElementById("mainContent").style.display = "none";
+        }
+    });
+
+    const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzmoGhU9kQUYlf8nZCnlJAl_PC-gp8lARpkXjBhdSyA4dra3yiZO6K2TfNOHLGIXTWC/exec";
 
     let activePermits = {};
     let currentPermitKey = "";
     let pendingPermitKey = "";
-
-    function verifyPassword() {
-        if (document.getElementById("accessPassword").value === SECRET_PASS) {
-            document.getElementById("authOverlay").style.display = "none";
-            document.getElementById("mainContent").style.display = "block";
-            resetToLookup();
-            fetchActivePermitsFromGoogle();
-            setInterval(fetchActivePermitsFromGoogle, 15000);
-        } else {
-            document.getElementById("authError").style.display = "block";
-        }
-    }
 
     async function fetchActivePermitsFromGoogle() {
         try {
@@ -485,7 +564,6 @@
     }
 
     async function sendDataToBackends(payload) {
-        // Send to Google Apps Script as URL-encoded parameter format with no-cors mode to prevent redirection handling failures
         const formBody = [];
         for (const property in payload) {
             const encodedKey = encodeURIComponent(property);
@@ -501,8 +579,6 @@
             body: encodedString
         }).catch(err => console.error("Google Apps Script Error:", err));
 
-        // Power Automate is called SERVER-SIDE by Google Apps Script.
-        // Do not call Power Automate directly from the browser.
         await googleScriptPromise;
     }
 
@@ -528,7 +604,7 @@
         }
 
         const submitBtn = document.getElementById("submitBtn");
-        submitBtn.disabled = true; 
+        submitBtn.disabled = true;
         submitBtn.innerText = "Submitting Entry...";
 
         const currentTimestamp = new Date().toLocaleString();
@@ -557,7 +633,7 @@
         await sendDataToBackends(payload);
 
         document.getElementById("confinedEntryForm").reset();
-        submitBtn.disabled = false; 
+        submitBtn.disabled = false;
         submitBtn.innerText = "Enter in Confined Space";
     });
 
@@ -609,7 +685,7 @@
         }
 
         const exitSubmitBtn = document.getElementById("exitSubmitBtn");
-        exitSubmitBtn.disabled = true; 
+        exitSubmitBtn.disabled = true;
         exitSubmitBtn.innerText = "Submitting Exit Log...";
 
         const exitTime = new Date().toLocaleString();
@@ -642,7 +718,7 @@
         alert(`Permit ${currentPermitKey} successfully verified and closed!`);
         resetToLookup();
 
-        exitSubmitBtn.disabled = false; 
+        exitSubmitBtn.disabled = false;
         exitSubmitBtn.innerText = "Complete Work & Register Exit";
     });
 </script>
