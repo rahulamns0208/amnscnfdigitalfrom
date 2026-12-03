@@ -1,912 +1,294 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AM/NS India - Confined Space & Gas Hazard Portal</title>
-
-    <!-- ===================== FIREBASE SDK ===================== -->
-    <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
-    <!-- =========================================================== -->
-
-    <style>
-        :root {
-            --primary-color: #c8102e;
-            --secondary-color: #222222;
-            --bg-color: #f4f6f9;
-            --card-bg: #ffffff;
-            --text-color: #333333;
-            --border-color: #cccccc;
-            --success-color: #28a745;
-        }
-
-        * { box-sizing: border-box; }
-
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-            background-color: var(--bg-color);
-            color: var(--text-color);
-            margin: 0;
-            padding: 10px;
-        }
-
-        #authOverlay {
-            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background-color: rgba(0, 0, 0, 0.85);
-            display: flex; justify-content: center; align-items: center;
-            z-index: 9999; padding: 16px;
-        }
-
-        .auth-card {
-            background: #ffffff; padding: 24px 20px; border-radius: 8px;
-            width: 100%; max-width: 380px; text-align: center;
-        }
-
-        .auth-card h3 { margin-top: 0; color: var(--primary-color); }
-        .auth-card input { margin-bottom: 12px; text-align: center; font-size: 16px; width: 100%; padding: 10px; }
-        .auth-error { color: #d9534f; font-size: 12px; display: none; font-weight: bold; }
-        .auth-hint { color: #666; font-size: 11px; margin-top: -6px; margin-bottom: 10px; }
-
-        .container {
-            max-width: 850px; margin: 0 auto; background: var(--card-bg);
-            padding: 16px 12px; border-radius: 8px; display: none;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.08);
-        }
-
-        .header { text-align: center; border-bottom: 2px solid var(--primary-color); padding-bottom: 10px; margin-bottom: 16px; position: relative; }
-        .header h1 { color: var(--primary-color); margin: 0; font-size: 18px; }
-
-        #logoutBtn {
-            position: absolute; top: 0; right: 0; background: #6c757d; color: #fff;
-            border: none; padding: 6px 10px; border-radius: 4px; font-size: 11px; cursor: pointer;
-        }
-        #loggedInUserBadge { font-size: 11px; color: #555; margin-top: 4px; }
-
-        .form-group { margin-bottom: 14px; }
-        label { display: block; font-weight: 600; margin-bottom: 5px; font-size: 13px; }
-
-        .row { display: flex; flex-direction: column; gap: 0; }
-
-        input[type="text"], input[type="number"], input[type="password"], select, textarea {
-            width: 100%; padding: 10px 12px; border: 1px solid var(--border-color);
-            border-radius: 6px; font-size: 15px;
-        }
-
-        .entrants-table { width: 100%; border-collapse: collapse; margin-top: 6px; }
-        .entrants-table th, .entrants-table td { border: 1px solid var(--border-color); padding: 6px 8px; text-align: left; }
-        .entrants-table th { background-color: #f1f1f1; font-size: 12px; }
-
-        .btn-submit {
-            background-color: var(--primary-color); color: #ffffff; border: none;
-            padding: 14px; font-size: 15px; font-weight: bold; border-radius: 6px;
-            cursor: pointer; width: 100%; margin-top: 10px;
-        }
-
-        .btn-complete { background-color: var(--success-color); }
-        .btn-secondary { background-color: #6c757d; margin-top: 6px; }
-
-        .active-tap-banner {
-            background-color: #e3f2fd;
-            border: 2px dashed #0d47a1;
-            border-radius: 8px;
-            padding: 14px;
-            text-align: center;
-            cursor: pointer;
-            margin-bottom: 18px;
-            transition: background-color 0.2s ease;
-        }
-
-        .active-tap-banner:hover { background-color: #bbdefb; }
-        .active-tap-banner h3 { margin: 0 0 4px 0; color: #0d47a1; font-size: 16px; }
-        .active-tap-banner p { margin: 0; font-size: 12px; color: #1565c0; }
-
-        .wip-badge { background-color: #fff3cd; color: #856404; padding: 10px; border-radius: 6px; text-align: center; font-weight: bold; margin-bottom: 16px; }
-        .summary-card { background: #f8f9fa; border: 1px solid var(--border-color); border-radius: 6px; padding: 12px; margin-bottom: 16px; font-size: 13px; }
-
-        .modal-overlay {
-            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0,0,0,0.7); display: none; justify-content: center; align-items: center; z-index: 10000;
-            padding: 12px;
-        }
-        .modal-card { background: #fff; padding: 20px; border-radius: 8px; width: 100%; max-width: 500px; max-height: 85vh; overflow-y: auto; }
-
-        .permit-item-card {
-            border: 1px solid var(--border-color);
-            border-left: 4px solid var(--primary-color);
-            padding: 10px;
-            margin-bottom: 8px;
-            border-radius: 4px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: #fafafa;
-        }
-
-        @media (min-width: 600px) {
-            body { padding: 20px; }
-            .container { padding: 30px; }
-            .row { flex-direction: row; gap: 15px; }
-            .row .form-group { flex: 1; }
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AM/NS India - Confined Space & Gas Hazard Portal</title>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+<style>
+:root{--p:#c8102e;--bg:#f4f6f9;--bd:#ccc;--ok:#28a745}
+*{box-sizing:border-box}
+body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:#333;margin:0;padding:10px}
+#authOverlay{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;justify-content:center;align-items:center;z-index:9999;padding:16px}
+.auth-card{background:#fff;padding:24px 20px;border-radius:8px;width:100%;max-width:380px;text-align:center}
+.auth-card h3{margin-top:0;color:var(--p)}
+.auth-card input{margin-bottom:12px;text-align:center;font-size:16px}
+.auth-error{color:#d9534f;font-size:12px;display:none;font-weight:bold;margin-top:8px}
+.container{max-width:850px;margin:0 auto;background:#fff;padding:16px 12px;border-radius:8px;display:none;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.header{text-align:center;border-bottom:2px solid var(--p);padding-bottom:10px;margin-bottom:14px;position:relative}
+.header h1{color:var(--p);margin:0;font-size:18px}.header h2{font-size:15px;margin:4px 0}
+#logoutBtn{position:absolute;top:0;right:0;background:#6c757d;color:#fff;border:0;padding:6px 10px;border-radius:4px;font-size:11px;cursor:pointer}
+#userBadge{font-size:11px;color:#555}
+.fg{margin-bottom:12px}label{display:block;font-weight:600;margin-bottom:4px;font-size:13px}
+input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--bd);border-radius:6px;font-size:15px}
+.row{display:flex;flex-direction:column}
+.btn{background:var(--p);color:#fff;border:0;padding:13px;font-size:15px;font-weight:bold;border-radius:6px;cursor:pointer;width:100%;margin-top:8px}
+.btn.ok{background:var(--ok)}.btn.sec{background:#6c757d}.btn:disabled{opacity:.6}
+.tbl{width:100%;border-collapse:collapse}.tbl td,.tbl th{border:1px solid var(--bd);padding:6px 8px;text-align:left}.tbl th{background:#f1f1f1;font-size:12px}
+.emerg{background:#fff0f0;border:1px solid var(--p);border-radius:6px;padding:8px;font-size:12px;margin-bottom:14px}
+.card{border:1px solid var(--bd);border-left:4px solid var(--p);padding:10px;margin-bottom:8px;border-radius:4px;display:flex;justify-content:space-between;align-items:center;background:#fafafa;gap:8px}
+.card.late{border-left-color:#000;background:#ffe3e3}
+.card small{font-size:11px;color:#555}
+.mine{background:#d4edda;color:#155724;font-size:10px;padding:1px 5px;border-radius:3px;margin-left:4px}
+.late-t{color:#b00020;font-weight:bold}
+.wip{background:#fff3cd;color:#856404;padding:10px;border-radius:6px;text-align:center;font-weight:bold;margin-bottom:12px}
+.wip.ro{background:#e3f2fd;color:#0d47a1}
+.sum{background:#f8f9fa;border:1px solid var(--bd);border-radius:6px;padding:12px;margin-bottom:14px;font-size:13px}.sum p{margin:4px 0}
+.filters{display:flex;gap:6px;margin-bottom:10px}
+@media(min-width:600px){body{padding:20px}.container{padding:30px}.row{flex-direction:row;gap:15px}.row .fg{flex:1}}
+</style>
 </head>
 <body>
 
-<div id="authOverlay">
-    <div class="auth-card">
-        <h3>AM/NS INDIA</h3>
+<div id="authOverlay"><div class="auth-card">
+<h3>AM/NS INDIA</h3>
+<div id="loginBlock">
+<p>Portal Secure Login</p>
+<form onsubmit="event.preventDefault();doLogin()">
+<input type="text" id="lid" placeholder="Employee ID" required autocomplete="username">
+<input type="password" id="lpw" placeholder="Password" required autocomplete="current-password">
+<button class="btn" id="loginBtn">Login</button></form>
+<button class="btn sec" onclick="show('signupBlock')">New User? Create Account</button>
+</div>
+<div id="signupBlock" style="display:none">
+<p>Create Your Portal Account</p>
+<form onsubmit="event.preventDefault();sendOtp()">
+<input type="text" id="sid" placeholder="Your Employee ID" required>
+<input type="email" id="sem" placeholder="Your @amns.in Email" required>
+<input type="password" id="spw" placeholder="Password (min 6 characters)" required>
+<input type="password" id="spw2" placeholder="Confirm Password" required>
+<button class="btn" id="otpBtn">Send OTP to Email</button></form>
+<button class="btn sec" onclick="show('loginBlock')">Already Have an Account? Login</button>
+</div>
+<div id="otpBlock" style="display:none">
+<p>Enter Verification Code</p>
+<div style="font-size:11px;margin-bottom:10px">Code sent to <strong id="otpEmail"></strong></div>
+<form onsubmit="event.preventDefault();verifyOtp()">
+<input type="text" id="otpIn" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" required>
+<button class="btn" id="vBtn">Verify & Create Account</button></form>
+<button class="btn sec" onclick="sendOtp()">Resend OTP</button>
+<button class="btn sec" onclick="show('signupBlock')">Back</button>
+</div>
+<div id="authError" class="auth-error"></div>
+</div></div>
 
-        <!-- LOGIN FORM -->
-        <div id="loginFormBlock">
-            <p>Portal Secure Login</p>
-            <form onsubmit="event.preventDefault(); verifyLogin();">
-                <input type="text" id="loginEmployeeId" placeholder="Employee ID" required autofocus autocomplete="username">
-                <input type="password" id="loginPassword" placeholder="Password" required autocomplete="current-password">
-                <button type="submit" class="btn-submit" id="loginBtn">Login</button>
-            </form>
-            <button type="button" class="btn-submit btn-secondary" onclick="showSignupForm();">New User? Create Account</button>
-        </div>
-
-        <!-- SIGNUP STEP 1: DETAILS -->
-        <div id="signupFormBlock" style="display: none;">
-            <p>Create Your Portal Account</p>
-            <form onsubmit="event.preventDefault(); sendSignupOtp();">
-                <input type="text" id="signupEmployeeId" placeholder="Choose your Employee ID" required autocomplete="username">
-                <input type="email" id="signupEmail" placeholder="Your Email Address" required autocomplete="email">
-                <input type="password" id="signupPassword" placeholder="Choose a Password (min 6 characters)" required autocomplete="new-password">
-                <input type="password" id="signupConfirmPassword" placeholder="Confirm Password" required autocomplete="new-password">
-                <button type="submit" class="btn-submit" id="sendOtpBtn">Send OTP to Email</button>
-            </form>
-            <button type="button" class="btn-submit btn-secondary" onclick="showLoginForm();">Already Have an Account? Login</button>
-        </div>
-
-        <!-- SIGNUP STEP 2: OTP VERIFICATION -->
-        <div id="signupOtpBlock" style="display: none;">
-            <p>Enter Verification Code</p>
-            <div class="auth-hint" style="margin-bottom: 10px;">A 6-digit code was sent to <strong id="otpSentEmailDisplay"></strong></div>
-            <form onsubmit="event.preventDefault(); verifySignupOtpAndCreate();">
-                <input type="text" id="signupOtpInput" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" required>
-                <button type="submit" class="btn-submit" id="verifyOtpBtn">Verify & Create Account</button>
-            </form>
-            <button type="button" class="btn-submit btn-secondary" onclick="resendSignupOtp();">Resend OTP</button>
-            <button type="button" class="btn-submit btn-secondary" onclick="showSignupForm();">Back</button>
-        </div>
-
-        <div id="authError" class="auth-error"></div>
-    </div>
+<div class="container" id="main">
+<div class="header">
+<button id="logoutBtn" onclick="auth.signOut()">Logout</button>
+<h1>AM/NS INDIA</h1><h2>Confined Space & Gas Hazard Area Entry Portal</h2>
+<div id="userBadge"></div>
 </div>
 
-<!-- ALL OPEN PERMITS TAP MODAL -->
-<div id="permitsListModal" class="modal-overlay">
-    <div class="modal-card">
-        <h3 style="margin-top:0; color: var(--primary-color); border-bottom: 2px solid var(--primary-color); padding-bottom: 8px;">
-            🔓 Active Confined Space Permits in Plant
-        </h3>
-        <p style="font-size: 12px; color: #555;">Select any permit to enter security PIN and open details:</p>
-        <div id="modalPermitContainer">Loading active plant permits...</div>
-        <button type="button" class="btn-submit btn-secondary" onclick="closePermitsModal()">Close Window</button>
-    </div>
+<div id="listView">
+<div class="emerg" id="emerg"></div>
+<form onsubmit="event.preventDefault();lookup()">
+<div class="fg"><label>Work Permit No. (open existing or start new) *</label>
+<input type="text" id="lookupNo" placeholder="E.g., WP-2026-001" required></div>
+<button class="btn">Proceed with Permit</button></form>
+<h3 style="color:var(--p);border-bottom:2px solid var(--p);padding-bottom:6px">🔓 Active Permits in Plant <span id="count"></span></h3>
+<div class="filters">
+<input type="text" id="q" placeholder="Search permit / work / name" oninput="renderList()">
+<select id="fd" onchange="renderList()" style="max-width:140px"><option value="">All depts</option><option>CGL</option><option>CCL</option><option>CRM</option><option>UTILITY</option></select>
+</div>
+<div id="list">Loading...</div>
 </div>
 
-<!-- PIN VERIFICATION MODAL -->
-<div id="pinModal" class="modal-overlay">
-    <div class="modal-card" style="max-width: 360px; text-align: center;">
-        <h4 style="margin-top:0; color: var(--primary-color);">🔒 Enter Security PIN</h4>
-        <p style="font-size: 12px; color: #555;">Enter 4-digit PIN for Permit: <strong id="targetPermitDisplay"></strong></p>
-        <form onsubmit="event.preventDefault(); confirmPermitPin();">
-            <input type="password" id="verifyPinInput" maxlength="4" pattern="\d{4}" placeholder="4-Digit PIN" required style="text-align: center; font-size: 18px; margin-bottom: 10px;">
-            <button type="submit" class="btn-submit">Authorize & Access</button>
-            <button type="button" class="btn-submit btn-secondary" onclick="closePinModal()">Cancel</button>
-        </form>
-    </div>
+<div id="entryView" style="display:none">
+<div style="font-weight:bold;color:var(--p);margin-bottom:10px">New Entry for Permit: <span id="entryNo"></span></div>
+<form id="entryForm">
+<div class="row">
+<div class="fg"><label>Area Category *</label><select id="area" required onchange="genCerts()"><option value="">Select Area</option><option value="NGHA">Confined Space (NGHA)</option><option value="GHA">Confined Space (GHA)</option><option value="GAS_HAZARD">Gas Hazard Area</option></select></div>
+<div class="fg"><label>Department *</label><select id="dept" required onchange="genCerts()"><option value="">Select Department</option></select></div>
+</div>
+<div class="fg"><label>Confined Space Certificate No. * <small>(certificates already in use are hidden)</small></label><select id="cert" required><option value="">Select Area & Dept First</option></select></div>
+<div class="fg"><label>Work Description *</label><textarea id="desc" rows="3" required></textarea></div>
+<div class="fg"><label>Number of Entrants *</label><input type="number" id="nEnt" min="1" max="60" required onchange="entRows()"></div>
+<div class="fg"><label>Name OR Employee ID of Entrants *</label>
+<table class="tbl"><tbody id="entRows"><tr><td style="width:12%">1</td><td><input type="text" class="ent" required placeholder="Name / ID"></td></tr></tbody></table></div>
+<div class="row">
+<div class="fg"><label>Attendant (Name / ID) *</label><input type="text" id="att" required></div>
+<div class="fg"><label>Supervisor (Name / ID) *</label><input type="text" id="sup" required></div>
+</div>
+<div class="fg"><label>Rescue Person (Name / ID) *</label><input type="text" id="res" required></div>
+<button class="btn" id="subBtn">Enter in Confined Space</button>
+<button type="button" class="btn sec" onclick="back()">Back</button>
+</form>
 </div>
 
-<div class="container" id="mainContent">
-    <div class="header">
-        <button id="logoutBtn" onclick="logoutUser()">Logout</button>
-        <h1>AM/NS INDIA</h1>
-        <h2>Confined Space & Gas Hazard Area Entry Portal</h2>
-        <div id="loggedInUserBadge"></div>
-    </div>
-
-    <!-- TAPPABLE LINK BANNER -->
-    <div class="active-tap-banner" onclick="openPermitsModal()">
-        <h3>🚨 CLICK HERE TO VIEW ACTIVE CONFINED SPACE PERMITS 🚨</h3>
-        <p>Tap to view all ongoing plant work permits across departments</p>
-    </div>
-
-    <!-- LOOKUP VIEW -->
-    <div id="permitLookupView">
-        <form onsubmit="event.preventDefault(); processPermitLookup();">
-            <div class="form-group">
-                <label for="lookupPermitNo">Enter Work Permit No. to Access or Initiate Permit *</label>
-                <input type="text" id="lookupPermitNo" placeholder="E.g., WP-2026-001" required autofocus>
-            </div>
-            <button type="submit" class="btn-submit">Proceed with Permit</button>
-        </form>
-    </div>
-
-    <!-- NEW ENTRY VIEW -->
-    <div id="entryFormView" style="display: none;">
-        <div style="margin-bottom: 10px; font-weight: bold; color: var(--primary-color);">
-            Creating New Entry for Permit: <span id="displayEntryPermitNo"></span>
-        </div>
-        <form id="confinedEntryForm">
-            <div class="row">
-                <div class="form-group">
-                    <label for="area">Area Category *</label>
-                    <select id="area" required onchange="generateCertNumbers()">
-                        <option value="">Select Area</option>
-                        <option value="NGHA">Confined Space (NGHA)</option>
-                        <option value="GHA">Confined Space (GHA)</option>
-                        <option value="GAS_HAZARD">Gas Hazard Area</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="department">Department *</label>
-                    <select id="department" required onchange="generateCertNumbers()">
-                        <option value="">Select Department</option>
-                        <optgroup label="CGL">
-                            <option value="CGL_MECH">CGL - Mechanical</option>
-                            <option value="CGL_ELEC">CGL - Electrical</option>
-                            <option value="CGL_PROD">CGL - Production</option>
-                        </optgroup>
-                        <optgroup label="CCL">
-                            <option value="CCL_MECH">CCL - Mechanical</option>
-                            <option value="CCL_ELEC">CCL - Electrical</option>
-                            <option value="CCL_PROD">CCL - Production</option>
-                        </optgroup>
-                        <optgroup label="CRM">
-                            <option value="CRM_MECH">CRM - Mechanical</option>
-                            <option value="CRM_ELEC">CRM - Electrical</option>
-                            <option value="CRM_PROD">CRM - Production</option>
-                        </optgroup>
-                        <optgroup label="UTILITY">
-                            <option value="UTILITY_MECH">UTILITY - Mechanical</option>
-                            <option value="UTILITY_ELEC">UTILITY - Electrical</option>
-                            <option value="UTILITY_PROD">UTILITY - Production</option>
-                        </optgroup>
-                    </select>
-                </div>
-            </div>
-
-            <div class="row">
-                <div class="form-group">
-                    <label for="workPermitNo">Work Permit No. *</label>
-                    <input type="text" id="workPermitNo" required readonly style="background-color: #e9ecef;">
-                </div>
-                <div class="form-group">
-                    <label for="confCertNo">Confined Space Certificate No. *</label>
-                    <select id="confCertNo" required>
-                        <option value="">Select Area & Dept First</option>
-                    </select>
-                </div>
-            </div>
-
-            <div class="form-group" style="background: #e9ecef; padding: 12px; border-radius: 6px;">
-                <label for="createPin" style="color: var(--primary-color);">Set 4-Digit Security PIN for this Permit *</label>
-                <input type="password" id="createPin" maxlength="4" pattern="\d{4}" required placeholder="Set 4-digit PIN" style="text-align: center; font-weight: bold;">
-            </div>
-
-            <div class="form-group">
-                <label for="workDescription">Work Description *</label>
-                <textarea id="workDescription" rows="3" required placeholder="Describe job..."></textarea>
-            </div>
-
-            <div class="form-group">
-                <label for="noOfEntrants">Number of Entrants *</label>
-                <input type="number" id="noOfEntrants" min="1" max="60" required placeholder="Enter count of entrants" onchange="generateEntrantRows()">
-            </div>
-
-            <div class="form-group">
-                <label>Name OR Employee ID of Entrants *</label>
-                <table class="entrants-table">
-                    <thead><tr><th style="width: 12%;">#</th><th>Entrant Name OR Employee ID</th></tr></thead>
-                    <tbody id="entrantsTableBody">
-                        <tr><td>1</td><td><input type="text" class="entrant-input" required placeholder="Name / ID"></td></tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <div class="row">
-                <div class="form-group">
-                    <label for="attendantName">Attendant (Name / ID) *</label>
-                    <input type="text" id="attendantName" required placeholder="Attendant Name / ID">
-                </div>
-                <div class="form-group">
-                    <label for="supervisorName">Supervisor (Name / ID) *</label>
-                    <input type="text" id="supervisorName" required placeholder="Supervisor Name / ID">
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label for="rescuePersonName">Rescue Person (Name / ID) *</label>
-                <input type="text" id="rescuePersonName" required placeholder="Rescue Person Name / ID">
-            </div>
-
-            <button type="submit" class="btn-submit" id="submitBtn">Enter in Confined Space</button>
-            <button type="button" class="btn-submit btn-secondary" onclick="resetToLookup()">Back to Lookup</button>
-        </form>
-    </div>
-
-    <!-- WORK IN PROGRESS / EXIT VIEW -->
-    <div id="wipView" style="display: none;">
-        <div class="wip-badge">⚠️ WORK IN PROGRESS - CONFINED SPACE OCCUPIED</div>
-
-        <div class="summary-card">
-            <p><strong>Permit No:</strong> <span id="wipPermitNo"></span></p>
-            <p><strong>Certificate No:</strong> <span id="wipCertNo"></span></p>
-            <p><strong>Department / Area:</strong> <span id="wipDeptArea"></span></p>
-            <p><strong>Entry Time:</strong> <span id="wipEntryTime"></span></p>
-            <p><strong>Attendant:</strong> <span id="wipAttendant"></span></p>
-            <p><strong>Supervisor:</strong> <span id="wipSupervisor"></span></p>
-            <p><strong>Rescue Person:</strong> <span id="wipRescue"></span></p>
-        </div>
-
-        <form id="exitForm">
-            <div class="form-group">
-                <label>Verification of Headcount (Check all entrants who have safely exited) *:</label>
-                <table class="entrants-table">
-                    <thead><tr><th style="width: 10%;">Safe</th><th>Entrant Details</th></tr></thead>
-                    <tbody id="exitEntrantsTableBody"></tbody>
-                </table>
-            </div>
-
-            <div class="form-group">
-                <label for="exitedHeadcount">Total Exited Headcount *</label>
-                <input type="number" id="exitedHeadcount" required placeholder="Confirm exited headcount" readonly>
-            </div>
-
-            <div class="form-group" style="background: #e9ecef; padding: 12px; border-radius: 6px;">
-                <label for="exitPin" style="color: var(--primary-color);">Enter 4-Digit Security PIN to Authorize Exit *</label>
-                <input type="password" id="exitPin" maxlength="4" pattern="\d{4}" required placeholder="Enter 4-digit PIN" style="text-align: center; font-weight: bold;">
-            </div>
-
-            <div class="form-group">
-                <label for="exitRemarks">Completion Remarks *</label>
-                <textarea id="exitRemarks" rows="2" required placeholder="E.g., Work completed, space cleared..."></textarea>
-            </div>
-
-            <button type="submit" class="btn-submit btn-complete" id="exitSubmitBtn">Complete Work & Register Exit</button>
-            <button type="button" class="btn-submit btn-secondary" onclick="resetToLookup()">Switch / Check Another Permit</button>
-        </form>
-    </div>
+<div id="detailView" style="display:none">
+<div class="wip" id="banner"></div>
+<div class="sum" id="sum"></div>
+<form id="exitForm">
+<div class="fg"><label>Verify headcount: tick every entrant who has safely exited *</label>
+<table class="tbl"><tbody id="exRows"></tbody></table></div>
+<div class="fg"><label>Total Exited Headcount</label><input type="number" id="exCnt" readonly value="0"></div>
+<div class="fg"><label>Completion Remarks *</label><textarea id="exRem" rows="2" required></textarea></div>
+<button class="btn ok" id="exBtn">Complete Work & Register Exit</button>
+</form>
+<button class="btn sec" onclick="back()">Back to Permit List</button>
+</div>
 </div>
 
 <script>
-    /* =====================================================================
-       FIREBASE CONFIG
-       Replace the values below with the config object Firebase gives you:
-       Firebase Console -> Project Settings -> Your apps -> Web app (</>)
-       ===================================================================== */
-    const firebaseConfig = {
-        apiKey: "AIzaSyBqx4WzVWsmYAqWN5N7diqxOV1lJ1I0__w",
-        authDomain: "amns-confined-space.firebaseapp.com",
-        projectId: "amns-confined-space",
-        storageBucket: "amns-confined-space.firebasestorage.app",
-        messagingSenderId: "392173617015",
-        appId: "1:392173617015:web:ad8b7e61b5aa2489856b72"
-    };
-
-    firebase.initializeApp(firebaseConfig);
-    const auth = firebase.auth();
-
-    /* Employee ID -> internal email mapping.
-       Firebase Auth needs an email format, so each Employee ID becomes
-       "<employeeId>@amns.internal" behind the scenes. Users never see this -
-       they just type their Employee ID. */
-    function employeeIdToEmail(employeeId) {
-        return employeeId.trim().toLowerCase().replace(/\s+/g, "") + "@amns.internal";
-    }
-
-    const OTP_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwOp2B584Q7_k_CsmnDzJx8m7B90Tcu1zBZ3aU4kjoJmJ0m6jk4z2VWZGo9X32CxRTUWA/exec";
-
-    let pendingSignup = { employeeId: "", email: "", password: "" };
-
-    function showSignupForm() {
-        document.getElementById("authError").style.display = "none";
-        document.getElementById("loginFormBlock").style.display = "none";
-        document.getElementById("signupOtpBlock").style.display = "none";
-        document.getElementById("signupFormBlock").style.display = "block";
-    }
-
-    function showLoginForm() {
-        document.getElementById("authError").style.display = "none";
-        document.getElementById("signupFormBlock").style.display = "none";
-        document.getElementById("signupOtpBlock").style.display = "none";
-        document.getElementById("loginFormBlock").style.display = "block";
-    }
-
-    async function callOtpBackend(params) {
-        const formBody = Object.keys(params).map(k => encodeURIComponent(k) + "=" + encodeURIComponent(params[k])).join("&");
-        const res = await fetch(OTP_SCRIPT_URL, {
-            method: "POST",
-            mode: "cors",
-            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-            body: formBody
-        });
-        return res.json();
-    }
-
-    async function sendSignupOtp() {
-        const employeeId = document.getElementById("signupEmployeeId").value.trim();
-        const email = document.getElementById("signupEmail").value.trim();
-        const password = document.getElementById("signupPassword").value;
-        const confirmPassword = document.getElementById("signupConfirmPassword").value;
-        const sendOtpBtn = document.getElementById("sendOtpBtn");
-        const errorBox = document.getElementById("authError");
-
-        errorBox.style.display = "none";
-
-        if (!employeeId || !email) {
-            errorBox.innerText = "Please fill in your Employee ID and Email.";
-            errorBox.style.display = "block";
-            return;
-        }
-        if (password.length < 6) {
-            errorBox.innerText = "Password must be at least 6 characters.";
-            errorBox.style.display = "block";
-            return;
-        }
-        if (password !== confirmPassword) {
-            errorBox.innerText = "Passwords do not match.";
-            errorBox.style.display = "block";
-            return;
-        }
-
-        sendOtpBtn.disabled = true;
-        sendOtpBtn.innerText = "Sending OTP...";
-
-        try {
-            const result = await callOtpBackend({ action: "sendOtp", employeeId: employeeId, email: email });
-
-            if (result.status === "sent") {
-                pendingSignup = { employeeId: employeeId, email: email, password: password };
-                document.getElementById("otpSentEmailDisplay").innerText = email;
-                document.getElementById("signupFormBlock").style.display = "none";
-                document.getElementById("signupOtpBlock").style.display = "block";
-            } else {
-                errorBox.innerText = result.message || "Could not send OTP. Please try again.";
-                errorBox.style.display = "block";
-            }
-        } catch (err) {
-            errorBox.innerText = "Network error while sending OTP. Please try again.";
-            errorBox.style.display = "block";
-        }
-
-        sendOtpBtn.disabled = false;
-        sendOtpBtn.innerText = "Send OTP to Email";
-    }
-
-    async function resendSignupOtp() {
-        if (!pendingSignup.email) { showSignupForm(); return; }
-        const errorBox = document.getElementById("authError");
-        errorBox.style.display = "none";
-        try {
-            const result = await callOtpBackend({ action: "sendOtp", employeeId: pendingSignup.employeeId, email: pendingSignup.email });
-            if (result.status === "sent") {
-                errorBox.innerText = "A new OTP has been sent.";
-                errorBox.style.color = "#28a745";
-                errorBox.style.display = "block";
-            } else {
-                errorBox.style.color = "";
-                errorBox.innerText = result.message || "Could not resend OTP.";
-                errorBox.style.display = "block";
-            }
-        } catch (err) {
-            errorBox.innerText = "Network error while resending OTP.";
-            errorBox.style.display = "block";
-        }
-    }
-
-    async function verifySignupOtpAndCreate() {
-        const otp = document.getElementById("signupOtpInput").value.trim();
-        const verifyOtpBtn = document.getElementById("verifyOtpBtn");
-        const errorBox = document.getElementById("authError");
-        errorBox.style.color = "";
-        errorBox.style.display = "none";
-
-        if (!otp) {
-            errorBox.innerText = "Please enter the OTP sent to your email.";
-            errorBox.style.display = "block";
-            return;
-        }
-
-        verifyOtpBtn.disabled = true;
-        verifyOtpBtn.innerText = "Verifying...";
-
-        try {
-            const result = await callOtpBackend({
-                action: "verifyOtp",
-                email: pendingSignup.email,
-                otp: otp,
-                employeeId: pendingSignup.employeeId
-            });
-
-            if (result.status === "verified") {
-                const email = employeeIdToEmail(pendingSignup.employeeId);
-                auth.createUserWithEmailAndPassword(email, pendingSignup.password)
-                    .then(() => {
-                        // onAuthStateChanged handles showing the portal
-                    })
-                    .catch((error) => {
-                        if (error.code === "auth/email-already-in-use") {
-                            errorBox.innerText = "This Employee ID already has an account. Please login instead.";
-                        } else {
-                            errorBox.innerText = "Could not create account. Please try again.";
-                        }
-                        errorBox.style.display = "block";
-                        verifyOtpBtn.disabled = false;
-                        verifyOtpBtn.innerText = "Verify & Create Account";
-                    });
-            } else {
-                errorBox.innerText = result.message || "Incorrect or expired OTP.";
-                errorBox.style.display = "block";
-                verifyOtpBtn.disabled = false;
-                verifyOtpBtn.innerText = "Verify & Create Account";
-            }
-        } catch (err) {
-            errorBox.innerText = "Network error while verifying OTP.";
-            errorBox.style.display = "block";
-            verifyOtpBtn.disabled = false;
-            verifyOtpBtn.innerText = "Verify & Create Account";
-        }
-    }
-
-    function verifyLogin() {
-        const employeeId = document.getElementById("loginEmployeeId").value.trim();
-        const password = document.getElementById("loginPassword").value;
-        const loginBtn = document.getElementById("loginBtn");
-        const errorBox = document.getElementById("authError");
-
-        errorBox.style.display = "none";
-        loginBtn.disabled = true;
-        loginBtn.innerText = "Logging in...";
-
-        const email = employeeIdToEmail(employeeId);
-
-        auth.signInWithEmailAndPassword(email, password)
-            .then((userCredential) => {
-                // onAuthStateChanged below handles showing the portal
-            })
-            .catch((error) => {
-                errorBox.innerText = "Login Failed! Please check your Employee ID and Password.";
-                errorBox.style.display = "block";
-                loginBtn.disabled = false;
-                loginBtn.innerText = "Login";
-            });
-    }
-
-    function logoutUser() {
-        auth.signOut();
-    }
-
-    // Fires on load, on login, and on logout - single source of truth for auth state.
-    auth.onAuthStateChanged((user) => {
-        const loginBtn = document.getElementById("loginBtn");
-        loginBtn.disabled = false;
-        loginBtn.innerText = "Login";
-
-        if (user) {
-            document.getElementById("authOverlay").style.display = "none";
-            document.getElementById("mainContent").style.display = "block";
-            const employeeId = user.email.split("@")[0];
-            document.getElementById("loggedInUserBadge").innerText = "Logged in as: " + employeeId.toUpperCase();
-            resetToLookup();
-            fetchActivePermitsFromGoogle();
-            if (!window._pollStarted) {
-                window._pollStarted = true;
-                setInterval(fetchActivePermitsFromGoogle, 15000);
-            }
-        } else {
-            document.getElementById("authOverlay").style.display = "flex";
-            document.getElementById("mainContent").style.display = "none";
-            showLoginForm();
-        }
-    });
-
-    const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzmoGhU9kQUYlf8nZCnlJAl_PC-gp8lARpkXjBhdSyA4dra3yiZO6K2TfNOHLGIXTWC/exec";
-
-    let activePermits = {};
-    let currentPermitKey = "";
-    let pendingPermitKey = "";
-
-    async function fetchActivePermitsFromGoogle() {
-        try {
-            const res = await fetch(GOOGLE_SCRIPT_URL, {
-                method: "GET",
-                mode: "cors"
-            });
-            if (res.ok) {
-                const remotePermitsArray = await res.json();
-                const newPermitMap = {};
-                if (Array.isArray(remotePermitsArray)) {
-                    remotePermitsArray.forEach(item => {
-                        if (item.WorkPermitNo && String(item.Status).toUpperCase() === "ACTIVE") {
-                            newPermitMap[item.WorkPermitNo] = item;
-                        }
-                    });
-                }
-                activePermits = newPermitMap;
-            }
-        } catch (err) {
-            console.error("Error fetching active permits:", err);
-        }
-    }
-
-    function openPermitsModal() {
-        const container = document.getElementById("modalPermitContainer");
-        const openKeys = Object.keys(activePermits).filter(key => String(activePermits[key].Status).toUpperCase() === "ACTIVE");
-
-        if (openKeys.length === 0) {
-            container.innerHTML = "<p style='font-size:13px; color:#666;'>No open confined space permits found in the plant.</p>";
-        } else {
-            let html = "";
-            openKeys.forEach(key => {
-                const permit = activePermits[key];
-                html += `
-                    <div class="permit-item-card">
-                        <div>
-                            <strong style="color: var(--primary-color);">${key}</strong><br>
-                            <span style="font-size: 11px; color: #555;">Dept: ${permit.Department || 'N/A'} | Entrants: ${permit.NoOfEntrants || 0}</span>
-                        </div>
-                        <button type="button" onclick="requestPermitAccess('${key}')" style="padding: 6px 12px; background: var(--primary-color); color: white; border: none; border-radius: 4px; font-weight: bold; cursor: pointer;">
-                            Open
-                        </button>
-                    </div>`;
-            });
-            container.innerHTML = html;
-        }
-        document.getElementById("permitsListModal").style.display = "flex";
-    }
-
-    function closePermitsModal() {
-        document.getElementById("permitsListModal").style.display = "none";
-    }
-
-    function requestPermitAccess(permitNo) {
-        closePermitsModal();
-        pendingPermitKey = permitNo;
-        document.getElementById("targetPermitDisplay").innerText = permitNo;
-        document.getElementById("verifyPinInput").value = "";
-        document.getElementById("pinModal").style.display = "flex";
-    }
-
-    function closePinModal() {
-        document.getElementById("pinModal").style.display = "none";
-        pendingPermitKey = "";
-    }
-
-    function confirmPermitPin() {
-        const inputPin = document.getElementById("verifyPinInput").value;
-        const targetPermit = activePermits[pendingPermitKey];
-
-        if (targetPermit && String(targetPermit.Pin) === String(inputPin)) {
-            currentPermitKey = pendingPermitKey;
-            closePinModal();
-            document.getElementById("permitLookupView").style.display = "none";
-            renderWIPScreen(targetPermit);
-        } else {
-            alert("Incorrect Security PIN for permit " + pendingPermitKey);
-        }
-    }
-
-    function processPermitLookup() {
-        const permitNo = document.getElementById("lookupPermitNo").value.trim().toUpperCase();
-        if (!permitNo) { alert("Please enter a Work Permit Number."); return; }
-
-        if (activePermits[permitNo]) {
-            requestPermitAccess(permitNo);
-        } else {
-            openNewPermitForm(permitNo);
-        }
-    }
-
-    function openNewPermitForm(permitNo) {
-        currentPermitKey = permitNo;
-        document.getElementById("permitLookupView").style.display = "none";
-        document.getElementById("entryFormView").style.display = "block";
-        document.getElementById("wipView").style.display = "none";
-        document.getElementById("displayEntryPermitNo").innerText = permitNo;
-        document.getElementById("workPermitNo").value = permitNo;
-    }
-
-    function resetToLookup() {
-        currentPermitKey = "";
-        pendingPermitKey = "";
-        document.getElementById("permitLookupView").style.display = "block";
-        document.getElementById("entryFormView").style.display = "none";
-        document.getElementById("wipView").style.display = "none";
-        document.getElementById("lookupPermitNo").value = "";
-    }
-
-    function generateCertNumbers() {
-        const area = document.getElementById("area").value;
-        const dept = document.getElementById("department").value;
-        const certDropdown = document.getElementById("confCertNo");
-        certDropdown.innerHTML = '<option value="">Select Certificate Number</option>';
-        if (!area || !dept) return;
-
-        let formattedDept = dept.replace("_", "/");
-        for (let i = 1; i <= 60; i++) {
-            let certNum = `AMNS/${formattedDept}/CNF/${i}/${area}`;
-            let option = document.createElement("option");
-            option.value = certNum; option.textContent = certNum;
-            certDropdown.appendChild(option);
-        }
-    }
-
-    function generateEntrantRows() {
-        const count = parseInt(document.getElementById("noOfEntrants").value, 10) || 0;
-        const tbody = document.getElementById("entrantsTableBody");
-        tbody.innerHTML = "";
-        for (let i = 1; i <= count; i++) {
-            const tr = document.createElement("tr");
-            tr.innerHTML = `<td>${i}</td><td><input type="text" class="entrant-input" required placeholder="Entrant ${i} Name / ID"></td>`;
-            tbody.appendChild(tr);
-        }
-    }
-
-    async function sendDataToBackends(payload) {
-        const formBody = [];
-        for (const property in payload) {
-            const encodedKey = encodeURIComponent(property);
-            const encodedValue = encodeURIComponent(payload[property]);
-            formBody.push(encodedKey + "=" + encodedValue);
-        }
-        const encodedString = formBody.join("&");
-
-        const googleScriptPromise = fetch(GOOGLE_SCRIPT_URL, {
-            method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-            body: encodedString
-        }).catch(err => console.error("Google Apps Script Error:", err));
-
-        await googleScriptPromise;
-    }
-
-    document.getElementById("confinedEntryForm").addEventListener("submit", async function(e) {
-        e.preventDefault();
-
-        const pin = document.getElementById("createPin").value;
-        if (!/^\d{4}$/.test(pin)) { alert("PIN must be exactly 4 digits."); return; }
-
-        const entrantInputs = document.querySelectorAll(".entrant-input");
-        const entrantsList = [];
-        let validEntrants = true;
-
-        entrantInputs.forEach((input, index) => {
-            const val = input.value.trim();
-            if (!val) validEntrants = false;
-            else entrantsList.push(`${index + 1}. ${val}`);
-        });
-
-        if (!validEntrants || entrantsList.length === 0) {
-            alert("Please fill out all entrant details.");
-            return;
-        }
-
-        const submitBtn = document.getElementById("submitBtn");
-        submitBtn.disabled = true;
-        submitBtn.innerText = "Submitting Entry...";
-
-        const currentTimestamp = new Date().toLocaleString();
-
-        const payload = {
-            Action: "ENTRY",
-            WorkPermitNo: currentPermitKey,
-            Pin: pin,
-            ConfinedSpaceCertNo: document.getElementById("confCertNo").value,
-            AreaCategory: document.getElementById("area").value,
-            Department: document.getElementById("department").value,
-            WorkDescription: document.getElementById("workDescription").value,
-            NoOfEntrants: entrantsList.length,
-            EntrantsList: entrantsList.join("\n"),
-            AttendantName: document.getElementById("attendantName").value,
-            SupervisorName: document.getElementById("supervisorName").value,
-            RescuePersonName: document.getElementById("rescuePersonName").value,
-            Status: "ACTIVE",
-            Timestamp: currentTimestamp,
-            EntryTimestamp: currentTimestamp
-        };
-
-        activePermits[currentPermitKey] = payload;
-        renderWIPScreen(payload);
-
-        await sendDataToBackends(payload);
-
-        document.getElementById("confinedEntryForm").reset();
-        submitBtn.disabled = false;
-        submitBtn.innerText = "Enter in Confined Space";
-    });
-
-    function renderWIPScreen(data) {
-        document.getElementById("entryFormView").style.display = "none";
-        document.getElementById("wipView").style.display = "block";
-
-        document.getElementById("wipPermitNo").innerText = data.WorkPermitNo;
-        document.getElementById("wipCertNo").innerText = data.ConfinedSpaceCertNo;
-        document.getElementById("wipDeptArea").innerText = `${data.Department} / ${data.AreaCategory}`;
-        document.getElementById("wipEntryTime").innerText = data.Timestamp || data.EntryTimestamp;
-        document.getElementById("wipAttendant").innerText = data.AttendantName;
-        document.getElementById("wipSupervisor").innerText = data.SupervisorName;
-        document.getElementById("wipRescue").innerText = data.RescuePersonName;
-
-        const exitTbody = document.getElementById("exitEntrantsTableBody");
-        exitTbody.innerHTML = "";
-        const entrants = (data.EntrantsList || "").split("\n");
-        entrants.forEach((entrant) => {
-            if (entrant.trim() !== "") {
-                const tr = document.createElement("tr");
-                tr.innerHTML = `<td style="text-align: center;"><input type="checkbox" class="exit-check" onchange="updateExitCount()"></td><td>${entrant}</td>`;
-                exitTbody.appendChild(tr);
-            }
-        });
-        document.getElementById("exitedHeadcount").value = 0;
-        document.getElementById("exitPin").value = "";
-    }
-
-    function updateExitCount() {
-        document.getElementById("exitedHeadcount").value = document.querySelectorAll(".exit-check:checked").length;
-    }
-
-    document.getElementById("exitForm").addEventListener("submit", async function(e) {
-        e.preventDefault();
-        const activeData = activePermits[currentPermitKey] || {};
-        const verifiedCount = parseInt(document.getElementById("exitedHeadcount").value, 10);
-        const totalExpected = parseInt(activeData.NoOfEntrants || 0, 10);
-        const enteredPin = document.getElementById("exitPin").value;
-
-        if (verifiedCount !== totalExpected) {
-            alert(`Headcount mismatch! All ${totalExpected} entrants must be verified safe before closing permit.`);
-            return;
-        }
-
-        if (String(enteredPin) !== String(activeData.Pin)) {
-            alert("Incorrect Security PIN! You must enter the 4-digit PIN assigned during entry.");
-            return;
-        }
-
-        const exitSubmitBtn = document.getElementById("exitSubmitBtn");
-        exitSubmitBtn.disabled = true;
-        exitSubmitBtn.innerText = "Submitting Exit Log...";
-
-        const exitTime = new Date().toLocaleString();
-
-        const exitPayload = {
-            Action: "EXIT",
-            WorkPermitNo: activeData.WorkPermitNo || currentPermitKey,
-            Pin: activeData.Pin || "",
-            ConfinedSpaceCertNo: activeData.ConfinedSpaceCertNo || "",
-            Department: activeData.Department || "",
-            AreaCategory: activeData.AreaCategory || "",
-            WorkDescription: activeData.WorkDescription || "",
-            NoOfEntrants: activeData.NoOfEntrants || verifiedCount,
-            EntrantsList: activeData.EntrantsList || "",
-            AttendantName: activeData.AttendantName || "",
-            SupervisorName: activeData.SupervisorName || "",
-            RescuePersonName: activeData.RescuePersonName || "",
-            Timestamp: exitTime,
-            EntryTimestamp: activeData.Timestamp || activeData.EntryTimestamp || "",
-            ExitTimestamp: exitTime,
-            ExitedHeadcount: verifiedCount,
-            ExitRemarks: document.getElementById("exitRemarks").value,
-            Status: "CLOSED"
-        };
-
-        await sendDataToBackends(exitPayload);
-
-        delete activePermits[currentPermitKey];
-
-        alert(`Permit ${currentPermitKey} successfully verified and closed!`);
-        resetToLookup();
-
-        exitSubmitBtn.disabled = false;
-        exitSubmitBtn.innerText = "Complete Work & Register Exit";
-    });
+const firebaseConfig={apiKey:"AIzaSyBqx4WzVWsmYAqWN5N7diqxOV1lJ1I0__w",authDomain:"amns-confined-space.firebaseapp.com",projectId:"amns-confined-space",storageBucket:"amns-confined-space.firebasestorage.app",messagingSenderId:"392173617015",appId:"1:392173617015:web:ad8b7e61b5aa2489856b72"};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth();
+const OTP_URL="https://script.google.com/macros/s/AKfycbwOp2B584Q7_k_CsmnDzJx8m7B90Tcu1zBZ3aU4kjoJmJ0m6jk4z2VWZGo9X32CxRTUWA/exec";
+const API="https://script.google.com/macros/s/AKfycbzmoGhU9kQUYlf8nZCnlJAl_PC-gp8lARpkXjBhdSyA4dra3yiZO6K2TfNOHLGIXTWC/exec";
+const ALLOWED_DOMAIN="@amns.in", OVERDUE_HRS=8;
+const EMERGENCY=[["Control Room","XXXX"],["Fire / Rescue","XXXX"],["Ambulance / OHC","XXXX"],["Safety Dept","XXXX"]];
+
+let me="",permits=[],cur=null,pend={};
+const $=id=>document.getElementById(id);
+const empEmail=id=>id.trim().toLowerCase().replace(/\s+/g,"")+"@amns.internal";
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- AUTH ---------- */
+function show(b){["loginBlock","signupBlock","otpBlock"].forEach(x=>$(x).style.display=x===b?"block":"none");$("authError").style.display="none"}
+function err(m,good){const e=$("authError");e.innerText=m;e.style.color=good?"#28a745":"";e.style.display="block"}
+async function otpApi(p){const r=await fetch(OTP_URL,{method:"POST",body:new URLSearchParams(p)});return r.json()}
+async function sendOtp(){
+  if($("otpBlock").style.display!=="block"){
+    const id=$("sid").value.trim(),em=$("sem").value.trim().toLowerCase(),pw=$("spw").value;
+    if(!em.endsWith(ALLOWED_DOMAIN))return err("Only "+ALLOWED_DOMAIN+" email addresses can register.");
+    if(pw.length<6)return err("Password must be at least 6 characters.");
+    if(pw!==$("spw2").value)return err("Passwords do not match.");
+    pend={id,em,pw};
+  }
+  const b=$("otpBtn");b.disabled=true;b.innerText="Sending OTP...";
+  try{
+    const r=await otpApi({action:"sendOtp",employeeId:pend.id,email:pend.em});
+    if(r.status==="sent"){$("otpEmail").innerText=pend.em;show("otpBlock");err("OTP sent.",true)}
+    else err(r.message||"Could not send OTP.");
+  }catch(e){console.error(e);err("Network error while sending OTP.")}
+  b.disabled=false;b.innerText="Send OTP to Email";
+}
+async function verifyOtp(){
+  const b=$("vBtn");b.disabled=true;b.innerText="Verifying...";
+  try{
+    const r=await otpApi({action:"verifyOtp",email:pend.em,otp:$("otpIn").value.trim(),employeeId:pend.id});
+    if(r.status==="verified"){
+      try{await auth.createUserWithEmailAndPassword(empEmail(pend.id),pend.pw)}
+      catch(e){err(e.code==="auth/email-already-in-use"?"This Employee ID already has an account. Please login.":"Could not create account.")}
+    }else err(r.message||"Incorrect or expired OTP.");
+  }catch(e){err("Network error while verifying OTP.")}
+  b.disabled=false;b.innerText="Verify & Create Account";
+}
+function doLogin(){
+  const b=$("loginBtn");b.disabled=true;b.innerText="Logging in...";
+  auth.signInWithEmailAndPassword(empEmail($("lid").value),$("lpw").value)
+    .catch(()=>err("Login failed! Check your Employee ID and Password."));
+}
+auth.onAuthStateChanged(u=>{
+  $("loginBtn").disabled=false;$("loginBtn").innerText="Login";
+  if(u){
+    me=u.email.split("@")[0].toUpperCase();
+    $("authOverlay").style.display="none";$("main").style.display="block";
+    $("userBadge").innerText="Logged in as: "+me;
+    $("emerg").innerHTML="<strong>🚨 Emergency:</strong> "+EMERGENCY.map(e=>esc(e[0])+": <b>"+esc(e[1])+"</b>").join(" | ");
+    back();
+    if(!window._poll){window._poll=setInterval(()=>{if($("listView").style.display!=="none")load()},15000)}
+  }else{$("authOverlay").style.display="flex";$("main").style.display="none";show("loginBlock")}
+});
+
+/* ---------- DATA ---------- */
+async function api(p){
+  const t=await auth.currentUser.getIdToken();
+  const r=await fetch(API,{method:"POST",body:new URLSearchParams({...p,token:t})});
+  return r.json();
+}
+async function load(){
+  try{
+    const r=await fetch(API);const a=await r.json();
+    permits=(Array.isArray(a)?a:[]).filter(x=>String(x.Status).toUpperCase()==="ACTIVE");
+    renderList();
+  }catch(e){console.error(e);$("list").innerText="Could not load permits. Check connection."}
+}
+const hrs=p=>(Date.now()-new Date(p.EntryISO).getTime())/36e5;
+const dur=h=>isFinite(h)?Math.floor(h)+"h "+Math.floor((h%1)*60)+"m":"-";
+
+function renderList(){
+  const q=$("q").value.toLowerCase(),fd=$("fd").value;
+  const L=permits.filter(p=>(!fd||String(p.Department).startsWith(fd))&&(!q||JSON.stringify(p).toLowerCase().includes(q)));
+  $("count").innerText="("+permits.length+")";
+  $("list").innerHTML=L.length?L.map(p=>{
+    const h=hrs(p),late=h>OVERDUE_HRS;
+    return `<div class="card ${late?"late":""}"><div><strong style="color:var(--p)">${esc(p.WorkPermitNo)}</strong>${p.OwnerId===me?'<span class="mine">YOURS</span>':""}<br>
+    <small>${esc(p.Department)} | ${esc(p.AreaCategory)} | Entrants: ${esc(p.NoOfEntrants)}<br>Opened by ${esc(p.OwnerId)} | <span class="${late?"late-t":""}">Inside ${dur(h)}${late?" ⚠ OVERDUE":""}</span></small></div>
+    <button class="btn" style="width:auto;margin:0;padding:8px 14px" onclick="openPermit('${esc(p.WorkPermitNo)}')">${p.OwnerId===me?"Open":"View"}</button></div>`}).join(""):"<p style='font-size:13px;color:#666'>No active permits found.</p>";
+}
+
+/* ---------- NAVIGATION ---------- */
+function view(v){["listView","entryView","detailView"].forEach(x=>$(x).style.display=x===v?"block":"none")}
+function back(){cur=null;view("listView");$("lookupNo").value="";load()}
+function lookup(){
+  const no=$("lookupNo").value.trim().toUpperCase();
+  if(permits.some(p=>p.WorkPermitNo===no))openPermit(no);
+  else{cur=no;$("entryNo").innerText=no;view("entryView");initDepts()}
+}
+function initDepts(){
+  if($("dept").options.length>1)return;
+  ["CGL","CCL","CRM","UTILITY"].forEach(g=>{
+    const og=document.createElement("optgroup");og.label=g;
+    [["MECH","Mechanical"],["ELEC","Electrical"],["PROD","Production"]].forEach(([k,n])=>og.appendChild(new Option(g+" - "+n,g+"_"+k)));
+    $("dept").appendChild(og);
+  });
+}
+function genCerts(){
+  const a=$("area").value,d=$("dept").value,s=$("cert");
+  s.innerHTML='<option value="">Select Certificate Number</option>';
+  if(!a||!d)return;
+  const used=new Set(permits.map(p=>p.ConfinedSpaceCertNo));
+  for(let i=1;i<=60;i++){const c=`AMNS/${d.replace("_","/")}/CNF/${i}/${a}`;if(!used.has(c))s.appendChild(new Option(c,c))}
+}
+function entRows(){
+  const n=parseInt($("nEnt").value,10)||0;
+  $("entRows").innerHTML=Array.from({length:n},(_,i)=>`<tr><td style="width:12%">${i+1}</td><td><input type="text" class="ent" required placeholder="Entrant ${i+1} Name / ID"></td></tr>`).join("");
+}
+
+/* ---------- ENTRY ---------- */
+$("entryForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const ents=[...document.querySelectorAll(".ent")].map((x,i)=>`${i+1}. ${x.value.trim()}`);
+  const b=$("subBtn");b.disabled=true;b.innerText="Saving...";
+  try{
+    const r=await api({action:"ENTRY",WorkPermitNo:cur,ConfinedSpaceCertNo:$("cert").value,AreaCategory:$("area").value,Department:$("dept").value,
+      WorkDescription:$("desc").value,NoOfEntrants:ents.length,EntrantsList:ents.join("\n"),AttendantName:$("att").value,SupervisorName:$("sup").value,RescuePersonName:$("res").value});
+    if(r.status==="ok"){$("entryForm").reset();await load();openPermit(r.permit.WorkPermitNo)}
+    else alert(r.message||"Entry was NOT saved. Please try again.");
+  }catch(x){console.error(x);alert("Network error - entry was NOT saved. Please try again.")}
+  b.disabled=false;b.innerText="Enter in Confined Space";
+});
+
+/* ---------- DETAIL / EXIT ---------- */
+function openPermit(no){
+  const p=permits.find(x=>x.WorkPermitNo===no);if(!p)return;
+  cur=no;const mine=p.OwnerId===me;view("detailView");
+  $("banner").className="wip"+(mine?"":" ro");
+  $("banner").innerText=mine?"⚠️ WORK IN PROGRESS - YOUR PERMIT":"👁 VIEW ONLY - Opened by "+p.OwnerId+". Only the owner can update or close it.";
+  const f=(k,v)=>`<p><strong>${k}:</strong> ${esc(v)}</p>`;
+  $("sum").innerHTML=f("Permit No",p.WorkPermitNo)+f("Certificate No",p.ConfinedSpaceCertNo)+f("Department / Area",p.Department+" / "+p.AreaCategory)+
+    f("Work",p.WorkDescription)+f("Entry Time",p.EntryTimestamp)+f("Time inside",dur(hrs(p)))+f("Opened by",p.OwnerId)+
+    f("Attendant",p.AttendantName)+f("Supervisor",p.SupervisorName)+f("Rescue Person",p.RescuePersonName);
+  const ents=String(p.EntrantsList||"").split("\n").filter(x=>x.trim());
+  $("exRows").innerHTML=ents.map(x=>mine?`<tr><td style="width:10%;text-align:center"><input type="checkbox" class="chk" onchange="$('exCnt').value=document.querySelectorAll('.chk:checked').length"></td><td>${esc(x)}</td></tr>`:`<tr><td>${esc(x)}</td></tr>`).join("");
+  $("exitForm").style.display=mine?"block":"none";
+  if(!mine)$("sum").innerHTML+="<p><strong>Entrants:</strong></p><table class='tbl'>"+$("exRows").innerHTML+"</table>";
+  $("exCnt").value=0;$("exRem").value="";
+}
+$("exitForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const p=permits.find(x=>x.WorkPermitNo===cur),n=parseInt($("exCnt").value,10);
+  if(!p||n!==Number(p.NoOfEntrants))return alert(`Headcount mismatch! All ${p?p.NoOfEntrants:"?"} entrants must be verified safe before closing.`);
+  const b=$("exBtn");b.disabled=true;b.innerText="Saving...";
+  try{
+    const r=await api({action:"EXIT",WorkPermitNo:cur,ExitedHeadcount:n,ExitRemarks:$("exRem").value});
+    if(r.status==="ok"){alert("Permit "+cur+" closed successfully.");back()}
+    else alert(r.message||"Exit was NOT saved.");
+  }catch(x){alert("Network error - exit was NOT saved. Please try again.")}
+  b.disabled=false;b.innerText="Complete Work & Register Exit";
+});
 </script>
-
 </body>
 </html>
