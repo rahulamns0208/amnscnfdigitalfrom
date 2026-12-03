@@ -136,14 +136,35 @@
 <div id="authOverlay">
     <div class="auth-card">
         <h3>AM/NS INDIA</h3>
-        <p>Portal Secure Login</p>
-        <form onsubmit="event.preventDefault(); verifyLogin();">
-            <input type="text" id="loginEmployeeId" placeholder="Employee ID" required autofocus autocomplete="username">
-            <input type="password" id="loginPassword" placeholder="Password" required autocomplete="current-password">
-            <button type="submit" class="btn-submit" id="loginBtn">Login</button>
-        </form>
-        <div class="auth-hint">Contact your administrator if you don't have login credentials.</div>
-        <div id="authError" class="auth-error">Login Failed! Please check your Employee ID and Password.</div>
+
+        <!-- LOGIN FORM -->
+        <div id="loginFormBlock">
+            <p>Portal Secure Login</p>
+            <form onsubmit="event.preventDefault(); verifyLogin();">
+                <input type="text" id="loginEmployeeId" placeholder="Employee ID" required autofocus autocomplete="username">
+                <input type="password" id="loginPassword" placeholder="Password" required autocomplete="current-password">
+                <button type="submit" class="btn-submit" id="loginBtn">Login</button>
+            </form>
+            <div class="auth-hint">
+                New user? <a href="#" onclick="event.preventDefault(); showSignupForm();">Create an account</a>
+            </div>
+        </div>
+
+        <!-- SIGNUP FORM -->
+        <div id="signupFormBlock" style="display: none;">
+            <p>Create Your Portal Account</p>
+            <form onsubmit="event.preventDefault(); signUpUser();">
+                <input type="text" id="signupEmployeeId" placeholder="Choose your Employee ID" required autocomplete="username">
+                <input type="password" id="signupPassword" placeholder="Choose a Password (min 6 characters)" required autocomplete="new-password">
+                <input type="password" id="signupConfirmPassword" placeholder="Confirm Password" required autocomplete="new-password">
+                <button type="submit" class="btn-submit" id="signupBtn">Create Account</button>
+            </form>
+            <div class="auth-hint">
+                Already have an account? <a href="#" onclick="event.preventDefault(); showLoginForm();">Login</a>
+            </div>
+        </div>
+
+        <div id="authError" class="auth-error"></div>
     </div>
 </div>
 
@@ -370,6 +391,18 @@
         return employeeId.trim().toLowerCase().replace(/\s+/g, "") + "@amns.internal";
     }
 
+    function showSignupForm() {
+        document.getElementById("authError").style.display = "none";
+        document.getElementById("loginFormBlock").style.display = "none";
+        document.getElementById("signupFormBlock").style.display = "block";
+    }
+
+    function showLoginForm() {
+        document.getElementById("authError").style.display = "none";
+        document.getElementById("signupFormBlock").style.display = "none";
+        document.getElementById("loginFormBlock").style.display = "block";
+    }
+
     function verifyLogin() {
         const employeeId = document.getElementById("loginEmployeeId").value.trim();
         const password = document.getElementById("loginPassword").value;
@@ -394,6 +427,56 @@
             });
     }
 
+    function signUpUser() {
+        const employeeId = document.getElementById("signupEmployeeId").value.trim();
+        const password = document.getElementById("signupPassword").value;
+        const confirmPassword = document.getElementById("signupConfirmPassword").value;
+        const signupBtn = document.getElementById("signupBtn");
+        const errorBox = document.getElementById("authError");
+
+        errorBox.style.display = "none";
+
+        if (!employeeId) {
+            errorBox.innerText = "Please enter an Employee ID.";
+            errorBox.style.display = "block";
+            return;
+        }
+
+        if (password.length < 6) {
+            errorBox.innerText = "Password must be at least 6 characters.";
+            errorBox.style.display = "block";
+            return;
+        }
+
+        if (password !== confirmPassword) {
+            errorBox.innerText = "Passwords do not match.";
+            errorBox.style.display = "block";
+            return;
+        }
+
+        signupBtn.disabled = true;
+        signupBtn.innerText = "Creating account...";
+
+        const email = employeeIdToEmail(employeeId);
+
+        auth.createUserWithEmailAndPassword(email, password)
+            .then((userCredential) => {
+                // onAuthStateChanged below handles showing the portal automatically
+            })
+            .catch((error) => {
+                if (error.code === "auth/email-already-in-use") {
+                    errorBox.innerText = "This Employee ID already has an account. Please login instead.";
+                } else if (error.code === "auth/weak-password") {
+                    errorBox.innerText = "Password is too weak. Use at least 6 characters.";
+                } else {
+                    errorBox.innerText = "Could not create account. Please check your details and try again.";
+                }
+                errorBox.style.display = "block";
+                signupBtn.disabled = false;
+                signupBtn.innerText = "Create Account";
+            });
+    }
+
     function logoutUser() {
         auth.signOut();
     }
@@ -401,8 +484,11 @@
     // Fires on load, on login, and on logout - single source of truth for auth state.
     auth.onAuthStateChanged((user) => {
         const loginBtn = document.getElementById("loginBtn");
+        const signupBtn = document.getElementById("signupBtn");
         loginBtn.disabled = false;
         loginBtn.innerText = "Login";
+        signupBtn.disabled = false;
+        signupBtn.innerText = "Create Account";
 
         if (user) {
             document.getElementById("authOverlay").style.display = "none";
@@ -418,6 +504,7 @@
         } else {
             document.getElementById("authOverlay").style.display = "flex";
             document.getElementById("mainContent").style.display = "none";
+            showLoginForm();
         }
     });
 
