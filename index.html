@@ -46,7 +46,7 @@ input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--bd);bo
 <div id="loginBlock">
 <p>Portal Secure Login</p>
 <form onsubmit="event.preventDefault();doLogin()">
-<input type="text" id="lid" placeholder="Employee ID" required autocomplete="username">
+<input type="text" id="lid" placeholder="Employee ID or Email" required autocomplete="username">
 <input type="password" id="lpw" placeholder="Password" required autocomplete="current-password">
 <button class="btn" id="loginBtn">Login</button></form>
 <button class="btn sec" onclick="show('signupBlock')">New User? Create Account</button>
@@ -169,16 +169,27 @@ async function verifyOtp(){
   try{
     const r=await otpApi({action:"verifyOtp",email:pend.em,otp:$("otpIn").value.trim(),employeeId:pend.id});
     if(r.status==="verified"){
-      try{await auth.createUserWithEmailAndPassword(empEmail(pend.id),pend.pw)}
+      try{await auth.createUserWithEmailAndPassword(empEmail(pend.id),pend.pw);otpApi({action:"saveMap",token:await auth.currentUser.getIdToken(),email:pend.em,employeeId:pend.id}).catch(x=>console.error(x))}
       catch(e){err(e.code==="auth/email-already-in-use"?"This Employee ID already has an account. Please login.":"Could not create account.")}
     }else err(r.message||"Incorrect or expired OTP.");
   }catch(e){err("Network error while verifying OTP.")}
   b.disabled=false;b.innerText="Verify & Create Account";
 }
-function doLogin(){
+async function doLogin(){
   const b=$("loginBtn");b.disabled=true;b.innerText="Logging in...";
-  auth.signInWithEmailAndPassword(empEmail($("lid").value),$("lpw").value)
-    .catch(()=>err("Login failed! Check your Employee ID and Password."));
+  try{
+    let id=$("lid").value.trim();
+    if(id.includes("@")){
+      const r=await otpApi({action:"resolveLogin",email:id});
+      if(r.status!=="found")throw new Error("noemail");
+      id=r.employeeId;
+    }
+    await auth.signInWithEmailAndPassword(empEmail(id),$("lpw").value);
+  }catch(e){
+    console.error(e);
+    err(e.message==="noemail"?"This email is not linked to an account. Please login with your Employee ID.":"Login failed! Check your Employee ID / Email and Password.");
+    b.disabled=false;b.innerText="Login";
+  }
 }
 auth.onAuthStateChanged(u=>{
   $("loginBtn").disabled=false;$("loginBtn").innerText="Login";
@@ -187,7 +198,7 @@ auth.onAuthStateChanged(u=>{
     $("authOverlay").style.display="none";$("main").style.display="block";
     $("userBadge").innerText="Logged in as: "+me;
     $("emerg").innerHTML="<strong>🚨 Emergency:</strong> "+EMERGENCY.map(e=>esc(e[0])+": <b>"+esc(e[1])+"</b>").join(" | ");
-    back();
+    showList("replace");
     if(!window._poll){window._poll=setInterval(()=>{if($("listView").style.display!=="none")load()},15000)}
   }else{$("authOverlay").style.display="flex";$("main").style.display="none";show("loginBlock")}
 });
@@ -207,7 +218,8 @@ async function load(){
 }
 const hrs=p=>(Date.now()-new Date(p.EntryISO).getTime())/36e5;
 const same=(a,b)=>String(a).trim().toUpperCase()===String(b).trim().toUpperCase();
-const isMine=p=>!p.OwnerId||same(p.OwnerId,me); /* old permits with no owner can be closed by anyone once */
+const ADMIN_IDS=["20061725"]; /* only these IDs can close old permits that have no owner */
+const isMine=p=>p.OwnerId?same(p.OwnerId,me):ADMIN_IDS.includes(me);
 const dur=h=>isFinite(h)?Math.floor(h)+"h "+Math.floor((h%1)*60)+"m":"-";
 
 function renderList(){
@@ -222,8 +234,24 @@ function renderList(){
 }
 
 /* ---------- NAVIGATION ---------- */
-function view(v){["listView","entryView","detailView"].forEach(x=>$(x).style.display=x===v?"block":"none")}
-function back(){cur=null;view("listView");$("lookupNo").value="";load()}
+function view(v,mode){
+  ["listView","entryView","detailView"].forEach(x=>$(x).style.display=x===v?"block":"none");
+  if(mode==="pop")return;
+  const st={v:v,cur:cur};
+  if(mode==="replace")history.replaceState(st,"");else history.pushState(st,"");
+}
+function showList(mode){cur=null;view("listView",mode);$("lookupNo").value="";load()}
+function back(){
+  if(history.state&&history.state.v&&history.state.v!=="listView")history.back();
+  else showList("replace");
+}
+window.addEventListener("popstate",e=>{
+  if(!auth.currentUser)return;
+  const s=e.state||{v:"listView"};
+  if(s.v==="detailView"&&permits.some(p=>same(p.WorkPermitNo,s.cur)))openPermit(s.cur,"pop");
+  else if(s.v==="entryView"){cur=s.cur;$("entryNo").innerText=cur;view("entryView","pop");initDepts()}
+  else showList("pop");
+});
 function lookup(){
   const no=$("lookupNo").value.trim().toUpperCase();
   if(permits.some(p=>same(p.WorkPermitNo,no)))openPermit(no);
@@ -257,16 +285,16 @@ $("entryForm").addEventListener("submit",async e=>{
   try{
     const r=await api({action:"ENTRY",WorkPermitNo:cur,ConfinedSpaceCertNo:$("cert").value,AreaCategory:$("area").value,Department:$("dept").value,
       WorkDescription:$("desc").value,NoOfEntrants:ents.length,EntrantsList:ents.join("\n"),AttendantName:$("att").value,SupervisorName:$("sup").value,RescuePersonName:$("res").value});
-    if(r.status==="ok"){$("entryForm").reset();await load();openPermit(r.permit.WorkPermitNo)}
+    if(r.status==="ok"){$("entryForm").reset();await load();openPermit(r.permit.WorkPermitNo,"replace")}
     else alert(r.message||"Entry was NOT saved. Please try again.");
   }catch(x){console.error(x);alert("Network error - entry was NOT saved. Please try again.")}
   b.disabled=false;b.innerText="Enter in Confined Space";
 });
 
 /* ---------- DETAIL / EXIT ---------- */
-function openPermit(no){
+function openPermit(no,mode){
   const p=permits.find(x=>same(x.WorkPermitNo,no));if(!p)return;
-  cur=String(p.WorkPermitNo);const mine=isMine(p);view("detailView");
+  cur=String(p.WorkPermitNo);const mine=isMine(p);view("detailView",mode);
   $("banner").className="wip"+(mine?"":" ro");
   $("banner").innerText=mine?"⚠️ WORK IN PROGRESS - YOUR PERMIT":"👁 VIEW ONLY - Opened by "+p.OwnerId+". Only the owner can update or close it.";
   const f=(k,v)=>`<p><strong>${k}:</strong> ${esc(v)}</p>`;
