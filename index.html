@@ -294,7 +294,7 @@ $("entryForm").addEventListener("submit",async e=>{
   try{
     const r=await api({action:"ENTRY",WorkPermitNo:cur,ConfinedSpaceCertNo:$("cert").value,AreaCategory:$("area").value,Department:$("dept").value,
       WorkDescription:$("desc").value,NoOfEntrants:ents.length,EntrantsList:ents.join("\n"),AttendantName:$("att").value,SupervisorName:$("sup").value,RescuePersonName:$("res").value});
-    if(r.status==="ok"){$("entryForm").reset();await load();openPermit(r.permit.WorkPermitNo,"replace")}
+    if(r.status==="ok"){$("entryForm").reset();await load();if(r.warning)alert("Saved, but the email was NOT sent: "+r.warning);openPermit(r.permit.WorkPermitNo,"replace")}
     else alert(r.message||"Entry was NOT saved. Please try again.");
   }catch(x){console.error(x);alert("Network error - entry was NOT saved. Please try again.")}
   b.disabled=false;b.innerText="Enter in Confined Space";
@@ -323,7 +323,7 @@ $("exitForm").addEventListener("submit",async e=>{
   const b=$("exBtn");b.disabled=true;b.innerText="Saving...";
   try{
     const r=await api({action:"EXIT",WorkPermitNo:cur,ExitedHeadcount:n,ExitRemarks:$("exRem").value});
-    if(r.status==="ok"){alert("Permit "+cur+" closed successfully.");back()}
+    if(r.status==="ok"){alert("Permit "+cur+" closed successfully."+(r.warning?"\n\nBUT the email was NOT sent: "+r.warning:""));back()}
     else alert(r.message||"Exit was NOT saved.");
   }catch(x){alert("Network error - exit was NOT saved. Please try again.")}
   b.disabled=false;b.innerText="Complete Work & Register Exit";
