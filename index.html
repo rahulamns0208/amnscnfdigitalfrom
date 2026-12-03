@@ -145,23 +145,32 @@
                 <input type="password" id="loginPassword" placeholder="Password" required autocomplete="current-password">
                 <button type="submit" class="btn-submit" id="loginBtn">Login</button>
             </form>
-            <div class="auth-hint">
-                New user? <a href="#" onclick="event.preventDefault(); showSignupForm();">Create an account</a>
-            </div>
+            <button type="button" class="btn-submit btn-secondary" onclick="showSignupForm();">New User? Create Account</button>
         </div>
 
-        <!-- SIGNUP FORM -->
+        <!-- SIGNUP STEP 1: DETAILS -->
         <div id="signupFormBlock" style="display: none;">
             <p>Create Your Portal Account</p>
-            <form onsubmit="event.preventDefault(); signUpUser();">
+            <form onsubmit="event.preventDefault(); sendSignupOtp();">
                 <input type="text" id="signupEmployeeId" placeholder="Choose your Employee ID" required autocomplete="username">
+                <input type="email" id="signupEmail" placeholder="Your Email Address" required autocomplete="email">
                 <input type="password" id="signupPassword" placeholder="Choose a Password (min 6 characters)" required autocomplete="new-password">
                 <input type="password" id="signupConfirmPassword" placeholder="Confirm Password" required autocomplete="new-password">
-                <button type="submit" class="btn-submit" id="signupBtn">Create Account</button>
+                <button type="submit" class="btn-submit" id="sendOtpBtn">Send OTP to Email</button>
             </form>
-            <div class="auth-hint">
-                Already have an account? <a href="#" onclick="event.preventDefault(); showLoginForm();">Login</a>
-            </div>
+            <button type="button" class="btn-submit btn-secondary" onclick="showLoginForm();">Already Have an Account? Login</button>
+        </div>
+
+        <!-- SIGNUP STEP 2: OTP VERIFICATION -->
+        <div id="signupOtpBlock" style="display: none;">
+            <p>Enter Verification Code</p>
+            <div class="auth-hint" style="margin-bottom: 10px;">A 6-digit code was sent to <strong id="otpSentEmailDisplay"></strong></div>
+            <form onsubmit="event.preventDefault(); verifySignupOtpAndCreate();">
+                <input type="text" id="signupOtpInput" maxlength="6" inputmode="numeric" placeholder="6-digit OTP" required>
+                <button type="submit" class="btn-submit" id="verifyOtpBtn">Verify & Create Account</button>
+            </form>
+            <button type="button" class="btn-submit btn-secondary" onclick="resendSignupOtp();">Resend OTP</button>
+            <button type="button" class="btn-submit btn-secondary" onclick="showSignupForm();">Back</button>
         </div>
 
         <div id="authError" class="auth-error"></div>
@@ -391,16 +400,158 @@
         return employeeId.trim().toLowerCase().replace(/\s+/g, "") + "@amns.internal";
     }
 
+    const OTP_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwOp2B584Q7_k_CsmnDzJx8m7B90Tcu1zBZ3aU4kjoJmJ0m6jk4z2VWZGo9X32CxRTUWA/exec";
+
+    let pendingSignup = { employeeId: "", email: "", password: "" };
+
     function showSignupForm() {
         document.getElementById("authError").style.display = "none";
         document.getElementById("loginFormBlock").style.display = "none";
+        document.getElementById("signupOtpBlock").style.display = "none";
         document.getElementById("signupFormBlock").style.display = "block";
     }
 
     function showLoginForm() {
         document.getElementById("authError").style.display = "none";
         document.getElementById("signupFormBlock").style.display = "none";
+        document.getElementById("signupOtpBlock").style.display = "none";
         document.getElementById("loginFormBlock").style.display = "block";
+    }
+
+    async function callOtpBackend(params) {
+        const formBody = Object.keys(params).map(k => encodeURIComponent(k) + "=" + encodeURIComponent(params[k])).join("&");
+        const res = await fetch(OTP_SCRIPT_URL, {
+            method: "POST",
+            mode: "cors",
+            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+            body: formBody
+        });
+        return res.json();
+    }
+
+    async function sendSignupOtp() {
+        const employeeId = document.getElementById("signupEmployeeId").value.trim();
+        const email = document.getElementById("signupEmail").value.trim();
+        const password = document.getElementById("signupPassword").value;
+        const confirmPassword = document.getElementById("signupConfirmPassword").value;
+        const sendOtpBtn = document.getElementById("sendOtpBtn");
+        const errorBox = document.getElementById("authError");
+
+        errorBox.style.display = "none";
+
+        if (!employeeId || !email) {
+            errorBox.innerText = "Please fill in your Employee ID and Email.";
+            errorBox.style.display = "block";
+            return;
+        }
+        if (password.length < 6) {
+            errorBox.innerText = "Password must be at least 6 characters.";
+            errorBox.style.display = "block";
+            return;
+        }
+        if (password !== confirmPassword) {
+            errorBox.innerText = "Passwords do not match.";
+            errorBox.style.display = "block";
+            return;
+        }
+
+        sendOtpBtn.disabled = true;
+        sendOtpBtn.innerText = "Sending OTP...";
+
+        try {
+            const result = await callOtpBackend({ action: "sendOtp", employeeId: employeeId, email: email });
+
+            if (result.status === "sent") {
+                pendingSignup = { employeeId: employeeId, email: email, password: password };
+                document.getElementById("otpSentEmailDisplay").innerText = email;
+                document.getElementById("signupFormBlock").style.display = "none";
+                document.getElementById("signupOtpBlock").style.display = "block";
+            } else {
+                errorBox.innerText = result.message || "Could not send OTP. Please try again.";
+                errorBox.style.display = "block";
+            }
+        } catch (err) {
+            errorBox.innerText = "Network error while sending OTP. Please try again.";
+            errorBox.style.display = "block";
+        }
+
+        sendOtpBtn.disabled = false;
+        sendOtpBtn.innerText = "Send OTP to Email";
+    }
+
+    async function resendSignupOtp() {
+        if (!pendingSignup.email) { showSignupForm(); return; }
+        const errorBox = document.getElementById("authError");
+        errorBox.style.display = "none";
+        try {
+            const result = await callOtpBackend({ action: "sendOtp", employeeId: pendingSignup.employeeId, email: pendingSignup.email });
+            if (result.status === "sent") {
+                errorBox.innerText = "A new OTP has been sent.";
+                errorBox.style.color = "#28a745";
+                errorBox.style.display = "block";
+            } else {
+                errorBox.style.color = "";
+                errorBox.innerText = result.message || "Could not resend OTP.";
+                errorBox.style.display = "block";
+            }
+        } catch (err) {
+            errorBox.innerText = "Network error while resending OTP.";
+            errorBox.style.display = "block";
+        }
+    }
+
+    async function verifySignupOtpAndCreate() {
+        const otp = document.getElementById("signupOtpInput").value.trim();
+        const verifyOtpBtn = document.getElementById("verifyOtpBtn");
+        const errorBox = document.getElementById("authError");
+        errorBox.style.color = "";
+        errorBox.style.display = "none";
+
+        if (!otp) {
+            errorBox.innerText = "Please enter the OTP sent to your email.";
+            errorBox.style.display = "block";
+            return;
+        }
+
+        verifyOtpBtn.disabled = true;
+        verifyOtpBtn.innerText = "Verifying...";
+
+        try {
+            const result = await callOtpBackend({
+                action: "verifyOtp",
+                email: pendingSignup.email,
+                otp: otp,
+                employeeId: pendingSignup.employeeId
+            });
+
+            if (result.status === "verified") {
+                const email = employeeIdToEmail(pendingSignup.employeeId);
+                auth.createUserWithEmailAndPassword(email, pendingSignup.password)
+                    .then(() => {
+                        // onAuthStateChanged handles showing the portal
+                    })
+                    .catch((error) => {
+                        if (error.code === "auth/email-already-in-use") {
+                            errorBox.innerText = "This Employee ID already has an account. Please login instead.";
+                        } else {
+                            errorBox.innerText = "Could not create account. Please try again.";
+                        }
+                        errorBox.style.display = "block";
+                        verifyOtpBtn.disabled = false;
+                        verifyOtpBtn.innerText = "Verify & Create Account";
+                    });
+            } else {
+                errorBox.innerText = result.message || "Incorrect or expired OTP.";
+                errorBox.style.display = "block";
+                verifyOtpBtn.disabled = false;
+                verifyOtpBtn.innerText = "Verify & Create Account";
+            }
+        } catch (err) {
+            errorBox.innerText = "Network error while verifying OTP.";
+            errorBox.style.display = "block";
+            verifyOtpBtn.disabled = false;
+            verifyOtpBtn.innerText = "Verify & Create Account";
+        }
     }
 
     function verifyLogin() {
@@ -427,56 +578,6 @@
             });
     }
 
-    function signUpUser() {
-        const employeeId = document.getElementById("signupEmployeeId").value.trim();
-        const password = document.getElementById("signupPassword").value;
-        const confirmPassword = document.getElementById("signupConfirmPassword").value;
-        const signupBtn = document.getElementById("signupBtn");
-        const errorBox = document.getElementById("authError");
-
-        errorBox.style.display = "none";
-
-        if (!employeeId) {
-            errorBox.innerText = "Please enter an Employee ID.";
-            errorBox.style.display = "block";
-            return;
-        }
-
-        if (password.length < 6) {
-            errorBox.innerText = "Password must be at least 6 characters.";
-            errorBox.style.display = "block";
-            return;
-        }
-
-        if (password !== confirmPassword) {
-            errorBox.innerText = "Passwords do not match.";
-            errorBox.style.display = "block";
-            return;
-        }
-
-        signupBtn.disabled = true;
-        signupBtn.innerText = "Creating account...";
-
-        const email = employeeIdToEmail(employeeId);
-
-        auth.createUserWithEmailAndPassword(email, password)
-            .then((userCredential) => {
-                // onAuthStateChanged below handles showing the portal automatically
-            })
-            .catch((error) => {
-                if (error.code === "auth/email-already-in-use") {
-                    errorBox.innerText = "This Employee ID already has an account. Please login instead.";
-                } else if (error.code === "auth/weak-password") {
-                    errorBox.innerText = "Password is too weak. Use at least 6 characters.";
-                } else {
-                    errorBox.innerText = "Could not create account. Please check your details and try again.";
-                }
-                errorBox.style.display = "block";
-                signupBtn.disabled = false;
-                signupBtn.innerText = "Create Account";
-            });
-    }
-
     function logoutUser() {
         auth.signOut();
     }
@@ -484,11 +585,8 @@
     // Fires on load, on login, and on logout - single source of truth for auth state.
     auth.onAuthStateChanged((user) => {
         const loginBtn = document.getElementById("loginBtn");
-        const signupBtn = document.getElementById("signupBtn");
         loginBtn.disabled = false;
         loginBtn.innerText = "Login";
-        signupBtn.disabled = false;
-        signupBtn.innerText = "Create Account";
 
         if (user) {
             document.getElementById("authOverlay").style.display = "none";
