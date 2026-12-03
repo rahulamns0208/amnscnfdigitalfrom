@@ -183,16 +183,20 @@ async function verifyOtp(){
 async function doLogin(){
   const b=$("loginBtn");b.disabled=true;b.innerText="Logging in...";
   try{
-    let id=$("lid").value.trim();
-    if(id.includes("@")){
-      const r=await otpApi({action:"resolveLogin",email:id});
-      if(r.status!=="found")throw new Error("noemail");
-      id=r.employeeId;
+    const raw=$("lid").value.trim(),pw=$("lpw").value;
+    if(raw.includes("@")){
+      try{await auth.signInWithEmailAndPassword(raw.toLowerCase(),pw)}   /* account made with a real email */
+      catch(e1){
+        let r={};try{r=await otpApi({action:"resolveLogin",email:raw})}catch(x){}
+        if(r.status!=="found")throw e1;                                  /* account made via Employee ID signup */
+        await auth.signInWithEmailAndPassword(empEmail(r.employeeId),pw);
+      }
+    }else{
+      await auth.signInWithEmailAndPassword(empEmail(raw),pw);
     }
-    await auth.signInWithEmailAndPassword(empEmail(id),$("lpw").value);
   }catch(e){
     console.error(e);
-    err(e.message==="noemail"?"This email is not linked to an account. Please login with your Employee ID.":"Login failed! Check your Employee ID / Email and Password.");
+    err("Login failed! Check your Employee ID / Email and Password.");
     b.disabled=false;b.innerText="Login";
   }
 }
