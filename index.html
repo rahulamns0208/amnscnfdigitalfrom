@@ -206,6 +206,8 @@ async function load(){
   }catch(e){console.error(e);$("list").innerText="Could not load permits. Check connection."}
 }
 const hrs=p=>(Date.now()-new Date(p.EntryISO).getTime())/36e5;
+const same=(a,b)=>String(a).trim().toUpperCase()===String(b).trim().toUpperCase();
+const isMine=p=>!p.OwnerId||same(p.OwnerId,me); /* old permits with no owner can be closed by anyone once */
 const dur=h=>isFinite(h)?Math.floor(h)+"h "+Math.floor((h%1)*60)+"m":"-";
 
 function renderList(){
@@ -215,8 +217,8 @@ function renderList(){
   $("list").innerHTML=L.length?L.map(p=>{
     const h=hrs(p),late=h>OVERDUE_HRS;
     return `<div class="card ${late?"late":""}"><div><strong style="color:var(--p)">${esc(p.WorkPermitNo)}</strong>${p.OwnerId===me?'<span class="mine">YOURS</span>':""}<br>
-    <small>${esc(p.Department)} | ${esc(p.AreaCategory)} | Entrants: ${esc(p.NoOfEntrants)}<br>Opened by ${esc(p.OwnerId)} | <span class="${late?"late-t":""}">Inside ${dur(h)}${late?" ⚠ OVERDUE":""}</span></small></div>
-    <button class="btn" style="width:auto;margin:0;padding:8px 14px" onclick="openPermit('${esc(p.WorkPermitNo)}')">${p.OwnerId===me?"Open":"View"}</button></div>`}).join(""):"<p style='font-size:13px;color:#666'>No active permits found.</p>";
+    <small>${esc(p.Department)} | ${esc(p.AreaCategory)} | Entrants: ${esc(p.NoOfEntrants)}<br>Opened by ${esc(p.OwnerId||"old entry")} | <span class="${late?"late-t":""}">Inside ${dur(h)}${late?" ⚠ OVERDUE":""}</span></small></div>
+    <button class="btn" style="width:auto;margin:0;padding:8px 14px" onclick="openPermit('${esc(p.WorkPermitNo)}')">${isMine(p)?"Open":"View"}</button></div>`}).join(""):"<p style='font-size:13px;color:#666'>No active permits found.</p>";
 }
 
 /* ---------- NAVIGATION ---------- */
@@ -224,7 +226,7 @@ function view(v){["listView","entryView","detailView"].forEach(x=>$(x).style.dis
 function back(){cur=null;view("listView");$("lookupNo").value="";load()}
 function lookup(){
   const no=$("lookupNo").value.trim().toUpperCase();
-  if(permits.some(p=>p.WorkPermitNo===no))openPermit(no);
+  if(permits.some(p=>same(p.WorkPermitNo,no)))openPermit(no);
   else{cur=no;$("entryNo").innerText=no;view("entryView");initDepts()}
 }
 function initDepts(){
@@ -263,8 +265,8 @@ $("entryForm").addEventListener("submit",async e=>{
 
 /* ---------- DETAIL / EXIT ---------- */
 function openPermit(no){
-  const p=permits.find(x=>x.WorkPermitNo===no);if(!p)return;
-  cur=no;const mine=p.OwnerId===me;view("detailView");
+  const p=permits.find(x=>same(x.WorkPermitNo,no));if(!p)return;
+  cur=String(p.WorkPermitNo);const mine=isMine(p);view("detailView");
   $("banner").className="wip"+(mine?"":" ro");
   $("banner").innerText=mine?"⚠️ WORK IN PROGRESS - YOUR PERMIT":"👁 VIEW ONLY - Opened by "+p.OwnerId+". Only the owner can update or close it.";
   const f=(k,v)=>`<p><strong>${k}:</strong> ${esc(v)}</p>`;
@@ -279,7 +281,7 @@ function openPermit(no){
 }
 $("exitForm").addEventListener("submit",async e=>{
   e.preventDefault();
-  const p=permits.find(x=>x.WorkPermitNo===cur),n=parseInt($("exCnt").value,10);
+  const p=permits.find(x=>same(x.WorkPermitNo,cur)),n=parseInt($("exCnt").value,10);
   if(!p||n!==Number(p.NoOfEntrants))return alert(`Headcount mismatch! All ${p?p.NoOfEntrants:"?"} entrants must be verified safe before closing.`);
   const b=$("exBtn");b.disabled=true;b.innerText="Saving...";
   try{
